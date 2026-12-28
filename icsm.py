@@ -64,7 +64,7 @@ def native(jobs):
         for template in (ROOT / 'FrameworkTemplates').glob('*.framework'):
             shutil.copytree(template, directory / template.name, dirs_exist_ok=True)
     for item in plan['jobs']:
-        item['argv'] = [expand(arg) for arg in item['argv']]
+        item['argv'] = [expand(arg).replace('-miphoneos-version-min=27.0', '-miphoneos-version-min=' + os.environ.get('ICSM_IOS_MIN', '18.0')) for arg in item['argv']]
         item['output'] = expand(item['output'])
         item['dependencies'] = [expand(arg) for arg in item['dependencies']]
         if item.get('post'):
@@ -136,7 +136,7 @@ def app_build(unsigned=False, bundle_id=None):
     source = ROOT / 'Sources/workspace/ipados-arm64/app/i5'
     run([cmake, '-S', source, '-B', app_build_dir, '-G', 'Xcode',
          '-DCMAKE_SYSTEM_NAME=iOS', '-DCMAKE_OSX_SYSROOT=iphoneos',
-         '-DCMAKE_OSX_ARCHITECTURES=arm64', '-DCMAKE_OSX_DEPLOYMENT_TARGET=27.0',
+         '-DCMAKE_OSX_ARCHITECTURES=arm64', '-DCMAKE_OSX_DEPLOYMENT_TARGET=' + os.environ.get('ICSM_IOS_MIN', '18.0'),
          '-DICSM_FRAMEWORK_DIR=' + str(binaries), '-DI5_TEAM=' + config['team'], '-DI5_BUNDLE_ID=' + config['bundle_id'],
          '-DICSM_SIGN_APP=' + ('OFF' if unsigned else 'ON')])
     command = ['xcodebuild', '-project', app_build_dir / 'CSGOI5Client.xcodeproj', '-scheme','CSGOI5Client',

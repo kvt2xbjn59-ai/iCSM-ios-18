@@ -56,7 +56,7 @@ def verify(ipa, unsigned=False, data_manifest=None):
         info = plistlib.loads(archive.read(base + 'Info.plist'))
         require(info['CFBundleDisplayName'] == 'iCSM', 'Incorrect app display name')
         require(info.get('UIFileSharingEnabled') is True, 'Game data file sharing is disabled')
-        require(float(info['MinimumOSVersion']) >= 27, 'Incorrect deployment target')
+        require(float(info['MinimumOSVersion']) >= 16, 'Incorrect deployment target')
         require(info.get('CFBundleSupportedPlatforms') == ['iPhoneOS'], 'Incorrect app platform')
         require(set(info.get('UIDeviceFamily', [])) == {1, 2}, 'iPhone/iPad support missing')
         frameworks = {PurePosixPath(name[len(base):]).parts[1] for name in names
