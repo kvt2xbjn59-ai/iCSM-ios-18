@@ -125,6 +125,67 @@ def native(jobs):
     (BUILD / 'native-complete.json').write_text(json.dumps({'jobs':len(done),'frameworks':len(plan['frameworks'])})+'\n')
 
 
+def apply_ios18_source_fixes():
+    """Replace iOS 26-only UIWindowScene.Geometry selectors so iOS 16/18 can run."""
+    appdir = ROOT / 'Sources/workspace/ipados-arm64/app/i5'
+
+    # 1. sceneOutput() in screen_resolution.inc: coordinateSpace is iOS 26+ only.
+    sr_path = appdir / 'screen_resolution.inc'
+    sr = sr_path.read_text(encoding='utf-8')
+    sr_old = (
+        "static ICSMDisplay::Size sceneOutput(UIWindowScene *scene) {\n"
+        " CGSize size=scene.effectiveGeometry.coordinateSpace.bounds.size;\n"
+    )
+    sr_new = (
+        "static BOOL icsmSceneGeometryLocked(UIWindowSceneGeometry *g) {\n"
+        " if(@available(iOS 26.0,*))return g.interfaceOrientationLocked;\n"
+        " return NO;\n"
+        "}\n"
+        "static ICSMDisplay::Size sceneOutput(UIWindowScene *scene) {\n"
+        " CGSize size;\n"
+        " if(@available(iOS 26.0,*))size=scene.effectiveGeometry.coordinateSpace.bounds.size;\n"
+        " else size=scene.screen.bounds.size;\n"
+    )
+    if sr_old in sr:
+        sr = sr.replace(sr_old, sr_new, 1)
+        sr_path.write_text(sr, encoding='utf-8')
+        print('IOS18_COMPAT patched screen_resolution.inc')
+    elif 'icsmSceneGeometryLocked' in sr:
+        print('IOS18_COMPAT screen_resolution.inc already patched')
+    else:
+        raise RuntimeError('IOS18_COMPAT expected sceneOutput block not found in screen_resolution.inc')
+
+    # 2. main.mm: remaining coordinateSpace / interfaceOrientationLocked usages.
+    mm_path = appdir / 'main.mm'
+    mm = mm_path.read_text(encoding='utf-8')
+    mm_pairs = [
+        (
+            'CGSize size=scene.effectiveGeometry.coordinateSpace.bounds.size;CGFloat scale=scene.screen.scale;',
+            'CGSize size=scene.screen.bounds.size;CGFloat scale=scene.screen.scale;'
+        ),
+        (
+            '@"orientation_locked":@(scene.effectiveGeometry.interfaceOrientationLocked)',
+            '@"orientation_locked":@(icsmSceneGeometryLocked(scene.effectiveGeometry))'
+        ),
+        (
+            'scene.effectiveGeometry.interfaceOrientationLocked);',
+            'icsmSceneGeometryLocked(scene.effectiveGeometry));'
+        ),
+    ]
+    changed = False
+    for old, new in mm_pairs:
+        if old in mm:
+            mm = mm.replace(old, new)
+            changed = True
+        elif new in mm:
+            pass
+        else:
+            raise RuntimeError('IOS18_COMPAT expected snippet not found in main.mm: ' + old[:80])
+    if changed:
+        mm_path.write_text(mm, encoding='utf-8')
+    print('IOS18_COMPAT main.mm ready')
+
+
 def app_build(unsigned=False, bundle_id=None):
     # Cloud builds use no personal settings, account, certificate or device.
     config = {'team':'', 'bundle_id':bundle_id or 'com.icsm.client', 'device':''} if unsigned else settings()
@@ -132,6 +193,7 @@ def app_build(unsigned=False, bundle_id=None):
     app_build_dir = APP_BUILD.with_name('app-unsigned') if unsigned else APP_BUILD
     if not (BUILD / 'native-complete.json').exists():
         raise SystemExit('First run ./icsm modules (the game is compiled from source).')
+    apply_ios18_source_fixes()
     cmake = tools() / 'cmake'
     source = ROOT / 'Sources/workspace/ipados-arm64/app/i5'
     run([cmake, '-S', source, '-B', app_build_dir, '-G', 'Xcode',
