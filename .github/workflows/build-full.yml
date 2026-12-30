@@ -52,6 +52,14 @@ jobs:
             xcrun --kill-cache
           fi
           xcrun --sdk iphoneos metal --version
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path('Data/shaders.json')
+          catalog = json.loads(path.read_text())
+          catalog['target'] = 'air64-apple-ios18.0'
+          path.write_text(json.dumps(catalog, indent=2) + '\n')
+          PY
           python3 scripts/build_data.py shaders --jobs 2 2>&1 | tee Build/shader-build.log
 
       - name: Build native frameworks and export matching IPA
